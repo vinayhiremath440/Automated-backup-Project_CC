@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+.git/
+data/metadata/*.db*
+data/metadata/.encryption.key
+data/restored/*
+.venv/
+venv/

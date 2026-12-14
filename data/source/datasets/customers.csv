@@ -1,0 +1,5 @@
+customer_id,name,tier,region,balance_usd
+C1001,Aarav Mehta,Enterprise,ap-south-1,14850.00
+C1002,Maya Lin,Pro,us-east-1,3290.50
+C1003,Liam Carter,Enterprise,eu-west-1,22400.75
+C1004,Sophia Patel,Starter,ap-south-1,410.00

@@ -1,0 +1,14 @@
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.venv/
+venv/
+
+# Runtime metadata, keys, and restored outputs
+data/metadata/*.db*
+data/metadata/.encryption.key
+data/restored/*
+!data/metadata/.gitkeep
+!data/restored/.gitkeep
+!data/source/.gitkeep

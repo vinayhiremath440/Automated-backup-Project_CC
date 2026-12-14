@@ -1,0 +1,8 @@
+{
+  "service": "cloud-orders-api",
+  "environment": "production",
+  "replication_factor": 3,
+  "rpo_target_minutes": 5,
+  "rto_target_seconds": 30,
+  "updated_at": "2026-12-13T16:04:08.922060+00:00"
+}

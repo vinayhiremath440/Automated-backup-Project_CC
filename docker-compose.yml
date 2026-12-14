@@ -1,0 +1,51 @@
+services:
+  minio:
+    image: pgsty/minio:latest
+    container_name: cloud_backup_minio
+    command: server /data --console-address ":9001"
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-minioadmin123}
+    volumes:
+      - minio_data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    restart: unless-stopped
+
+  backup-app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: cloud_backup_dashboard
+    depends_on:
+      minio:
+        condition: service_healthy
+    ports:
+      - "8501:8501"
+    environment:
+      MINIO_ENDPOINT: http://minio:9000
+      MINIO_ACCESS_KEY: ${MINIO_ROOT_USER:-minioadmin}
+      MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-minioadmin123}
+      MINIO_BUCKET: ${MINIO_BUCKET:-cloud-backups}
+      MINIO_REGION: us-east-1
+      MINIO_CONSOLE_URL: http://localhost:9001
+      DATA_DIR: /app/data
+      DEFAULT_INTERVAL_MINUTES: ${DEFAULT_INTERVAL_MINUTES:-5}
+      DEFAULT_RETENTION_COUNT: ${DEFAULT_RETENTION_COUNT:-10}
+      # Optional: set a fixed passphrase or Fernet key so encryption key stays identical across clean volumes
+      BACKUP_ENCRYPTION_KEY: ${BACKUP_ENCRYPTION_KEY:-cloud-computing-backup-demo-key}
+    volumes:
+      - ./data/source:/app/data/source
+      - ./data/metadata:/app/data/metadata
+      - ./data/restored:/app/data/restored
+    restart: unless-stopped
+
+volumes:
+  minio_data:
