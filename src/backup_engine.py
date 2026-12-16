@@ -23,7 +23,7 @@ from src.crypto_utils import (
     sha256_file,
 )
 from src.metadata_db import MetadataDB, utc_now_iso
-from src.storage_s3 import MinIOStorageClient
+from src.storage_s3 import create_storage_client
 
 
 class IntegrityVerificationError(Exception):
@@ -54,18 +54,12 @@ class BackupRecoveryEngine:
         self,
         config: AppConfig,
         db: MetadataDB | None = None,
-        storage: MinIOStorageClient | None = None,
+        storage: Any | None = None,
     ) -> None:
         self.config = config
         self.config.ensure_directories()
         self.db = db or MetadataDB(self.config.sqlite_db_path)
-        self.storage = storage or MinIOStorageClient(
-            endpoint_url=self.config.minio_endpoint,
-            access_key=self.config.minio_access_key,
-            secret_key=self.config.minio_secret_key,
-            bucket_name=self.config.minio_bucket,
-            region_name=self.config.minio_region,
-        )
+        self.storage = storage or create_storage_client(self.config)
         self.encryption_key = load_or_create_key(
             self.config.key_file_path, self.config.encryption_key_env
         )

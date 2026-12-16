@@ -57,7 +57,8 @@ def get_services() -> tuple[AppConfig, BackupRecoveryEngine, BackupSchedulerServ
 
 
 config, engine, scheduler = get_services()
-minio_ok, minio_msg = engine.storage.health_check()
+storage_label = getattr(engine.storage, "backend_label", "Cloud Object Storage")
+storage_ok, storage_msg = engine.storage.health_check()
 sched_status = scheduler.get_status()
 stats = engine.db.get_dashboard_stats()
 
@@ -66,20 +67,29 @@ stats = engine.db.get_dashboard_stats()
 # ---------------------------------------------------------------------------
 with st.sidebar:
     st.title("🛡️ Cloud Backup Control")
-    st.caption("2-Container Docker Architecture (Streamlit + MinIO)")
-
-    if minio_ok:
-        st.success(f"MinIO S3: Connected\n\nBucket: `{config.minio_bucket}`")
+    if config.render_external_url:
+        st.caption(f"☁️ Hosted on Render ({storage_label})")
+        st.info(f"Public URL:\n`{config.render_external_url}`")
     else:
-        st.error(f"MinIO S3: {minio_msg}")
+        st.caption(f"🐳 Docker Architecture (Streamlit + {storage_label})")
+
+    if storage_ok:
+        st.success(f"{storage_label}: Connected\n\nBucket: `{config.minio_bucket}`")
+    else:
+        st.error(f"{storage_label}: {storage_msg}")
 
     with st.expander("Security & Metadata Details", expanded=False):
+        console_line = (
+            f"\n- **MinIO Console:** `{config.minio_console_url}`"
+            if config.minio_console_url
+            else ""
+        )
         st.markdown(
+            f"- **Storage Backend:** `{storage_label}`\n"
             f"- **Encryption:** `{ENCRYPTION_ALGORITHM}`\n"
             f"- **Key Fingerprint:** `{engine.key_fp}`\n"
             f"- **Metadata DB:** `{config.sqlite_db_path}`\n"
-            f"- **Source Path:** `{config.source_dir}`\n"
-            f"- **MinIO Console:** `{config.minio_console_url}`"
+            f"- **Source Path:** `{config.source_dir}`{console_line}"
         )
 
     st.divider()
@@ -131,7 +141,7 @@ with st.sidebar:
 # ---------------------------------------------------------------------------
 st.title("Automated Cloud Backup & Recovery")
 st.markdown(
-    "Encrypted, checksum-verified backups stored in **MinIO (S3)** with version "
+    f"Encrypted, checksum-verified backups stored in **{storage_label}** with version "
     "cataloging in **SQLite** and one-click disaster recovery."
 )
 
@@ -168,7 +178,7 @@ tab_snapshots, tab_workspace, tab_storage, tab_arch = st.tabs(
     [
         "📦 Snapshots & One-Click Recovery",
         "🗂️ Source Workspace & Disaster Demo",
-        "☁️ MinIO S3 & Audit Logs",
+        f"☁️ {storage_label} & Audit Logs",
         "🏗️ Architecture & RPO/RTO",
     ]
 )
@@ -199,10 +209,12 @@ with tab_snapshots:
         )
 
     if run_full_btn or run_smart_btn:
-        if not minio_ok:
-            st.error("Cannot run backup: MinIO storage container is unreachable.")
+        if not storage_ok:
+            st.error(f"Cannot run backup: {storage_label} is unreachable.")
         else:
-            with st.spinner("Archiving, computing SHA-256, encrypting, and uploading to MinIO..."):
+            with st.spinner(
+                f"Archiving, computing SHA-256, encrypting, and uploading to {storage_label}..."
+            ):
                 res = engine.create_backup(
                     trigger_type="manual",
                     skip_if_unchanged=bool(run_smart_btn),
@@ -302,7 +314,9 @@ with tab_snapshots:
                 )
 
                 if verify_clicked:
-                    with st.spinner("Downloading from MinIO and verifying HMAC + SHA-256..."):
+                    with st.spinner(
+                        f"Downloading from {storage_label} and verifying HMAC + SHA-256..."
+                    ):
                         report = engine.verify_backup_integrity(selected_id)
                     if report["verified"]:
                         st.success(f"Integrity Verified: {report['details']}")
@@ -331,7 +345,7 @@ with tab_snapshots:
 
                 if delete_clicked:
                     engine.delete_backup(selected_id)
-                    st.warning(f"Deleted snapshot {selected_id} from MinIO and SQLite.")
+                    st.warning(f"Deleted snapshot {selected_id} from {storage_label} and SQLite.")
                     st.rerun()
 
 # ---------------------------------------------------------------------------
@@ -428,13 +442,13 @@ with tab_workspace:
 # Tab 3: MinIO S3 Objects & Recovery Audit Logs
 # ---------------------------------------------------------------------------
 with tab_storage:
-    st.subheader(f"MinIO S3 Bucket Contents (`{config.minio_bucket}`)")
-    if not minio_ok:
-        st.error(f"MinIO unreachable: {minio_msg}")
+    st.subheader(f"{storage_label} Bucket Contents (`{config.minio_bucket}`)")
+    if not storage_ok:
+        st.error(f"{storage_label} unreachable: {storage_msg}")
     else:
         objects = engine.storage.list_objects()
         if not objects:
-            st.info("No objects stored in MinIO yet.")
+            st.info(f"No objects stored in {storage_label} yet.")
         else:
             obj_rows = [
                 {

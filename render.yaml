@@ -1,0 +1,22 @@
+services:
+  - type: web
+    name: automated-backup-recovery
+    runtime: docker
+    plan: free
+    region: oregon
+    healthCheckPath: /_stcore/health
+    envVars:
+      - key: DATA_DIR
+        value: /app/data
+      - key: STORAGE_BACKEND
+        value: auto
+      - key: MINIO_BUCKET
+        value: cloud-backups
+      - key: DEFAULT_INTERVAL_MINUTES
+        value: "5"
+      - key: DEFAULT_RETENTION_COUNT
+        value: "10"
+      - key: BACKUP_ENCRYPTION_KEY
+        generateValue: true
+      # Optional: To connect real AWS S3 instead of built-in Render Cloud Vault,
+      # set STORAGE_BACKEND=aws_s3 and add AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, AWS_REGION, S3_BUCKET in Render Dashboard.

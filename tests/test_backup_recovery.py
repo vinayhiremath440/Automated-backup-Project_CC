@@ -24,7 +24,7 @@ from src.sample_data import (
     simulate_file_corruption,
 )
 from src.scheduler_service import BackupSchedulerService
-from src.storage_s3 import MinIOStorageClient
+from src.storage_s3 import CloudVaultStorageClient, MinIOStorageClient
 
 
 class InMemoryS3Client:
@@ -103,12 +103,15 @@ class InMemoryS3Client:
 @pytest.fixture()
 def engine_env(tmp_path: Path) -> tuple[AppConfig, BackupRecoveryEngine, InMemoryS3Client]:
     config = AppConfig(
+        storage_backend="minio",
         minio_endpoint="http://mock-minio:9000",
         minio_access_key="minioadmin",
         minio_secret_key="minioadmin123",
         minio_bucket="cloud-backups-test",
         minio_region="us-east-1",
         minio_console_url="http://localhost:9001",
+        cloud_vault_dir=tmp_path / "cloud_vault",
+        render_external_url=None,
         source_dir=tmp_path / "source",
         restore_dir=tmp_path / "restored",
         metadata_dir=tmp_path / "metadata",
@@ -282,3 +285,63 @@ def test_scheduler_service_lifecycle(
         assert updated["next_run_at"] is None
     finally:
         scheduler.shutdown()
+
+
+def test_render_cloud_vault_end_to_end(tmp_path: Path) -> None:
+    config = AppConfig(
+        storage_backend="cloud_vault",
+        minio_endpoint=None,
+        minio_access_key="unused",
+        minio_secret_key="unused",
+        minio_bucket="render-backups",
+        minio_region="us-east-1",
+        minio_console_url=None,
+        cloud_vault_dir=tmp_path / "cloud_vault",
+        render_external_url="https://automated-backup-recovery.onrender.com",
+        source_dir=tmp_path / "source",
+        restore_dir=tmp_path / "restored",
+        metadata_dir=tmp_path / "metadata",
+        sqlite_db_path=tmp_path / "metadata" / "backups.db",
+        key_file_path=tmp_path / "metadata" / ".encryption.key",
+        encryption_key_env="render-test-key",
+        default_interval_minutes=5,
+        default_retention_count=10,
+    )
+    engine = BackupRecoveryEngine(config)
+    assert isinstance(engine.storage, CloudVaultStorageClient)
+    seed_sample_workload(config.source_dir)
+
+    res = engine.create_backup(trigger_type="manual", notes="render backup")
+    assert res["status"] == "completed"
+    bkp_id = res["backup"]["backup_id"]
+    assert len(engine.storage.list_objects()) == 1
+
+    ok, _ = engine.storage.health_check()
+    assert ok is True
+    assert engine.verify_backup_integrity(bkp_id)["verified"] is True
+
+    simulate_accidental_deletion(config.source_dir)
+    assert engine.scan_source_files() == []
+    rst = engine.restore_backup(bkp_id, restore_mode="in_place")
+    assert rst["status"] == "completed"
+    assert len(engine.scan_source_files()) == 3
+
+
+def test_config_auto_backend_selection(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.setenv("DATA_DIR", str(tmp_path))
+    monkeypatch.delenv("STORAGE_BACKEND", raising=False)
+    monkeypatch.delenv("AWS_ACCESS_KEY_ID", raising=False)
+    monkeypatch.delenv("AWS_SECRET_ACCESS_KEY", raising=False)
+    monkeypatch.delenv("MINIO_ENDPOINT", raising=False)
+    monkeypatch.delenv("S3_ENDPOINT_URL", raising=False)
+
+    monkeypatch.setenv("RENDER", "true")
+    monkeypatch.setenv("RENDER_EXTERNAL_URL", "https://demo.onrender.com")
+    render_cfg = AppConfig.from_env()
+    assert render_cfg.storage_backend == "cloud_vault"
+
+    monkeypatch.setenv("AWS_ACCESS_KEY_ID", "AKIATEST")
+    monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "secret-test")
+    aws_cfg = AppConfig.from_env()
+    assert aws_cfg.storage_backend == "aws_s3"
+    assert aws_cfg.minio_endpoint is None

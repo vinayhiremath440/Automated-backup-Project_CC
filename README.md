@@ -35,7 +35,25 @@ A two-container Cloud Computing project implementing **automated scheduled backu
 
 ---
 
-## Quick Start (Docker Compose)
+## Quick Start: Deploy Live on Render (Public Cloud URL)
+
+Instead of running only on `localhost`, you can deploy this project directly to **Render** using the included [render.yaml](render.yaml) Blueprint:
+
+1. Push this repository to GitHub (already linked with `render.yaml` and `Dockerfile`).
+2. Log in to [https://dashboard.render.com](https://dashboard.render.com) with GitHub.
+3. Click **New +** → **Blueprint**, select `vinayhiremath440/Automated-backup-Project_CC`, and click **Apply**.
+4. Render builds the Docker image and gives you a live public HTTPS URL (`https://<your-service>.onrender.com`).
+   - Out of the box, Render uses **Render Cloud Vault** (`STORAGE_BACKEND=auto`) so backups, Fernet encryption, SHA-256 verification, and disaster recovery work immediately with zero paid add-ons.
+   - **Optional AWS S3 Storage:** To store backups in a real **AWS S3** bucket from Render, add these Environment Variables in the Render Dashboard:
+     - `STORAGE_BACKEND=aws_s3`
+     - `AWS_ACCESS_KEY_ID=<your-key>`
+     - `AWS_SECRET_ACCESS_KEY=<your-secret>`
+     - `AWS_REGION=us-east-1` (or your bucket region)
+     - `S3_BUCKET=<your-s3-bucket-name>`
+
+---
+
+## Quick Start (Local Docker Compose)
 
 1. Navigate to the project folder:
    ```bash
@@ -67,6 +85,7 @@ automated-backup-recovery/
 ├── app.py                     # Streamlit dashboard UI
 ├── Dockerfile                 # Python 3.11 + Streamlit container image
 ├── docker-compose.yml         # 2-container orchestration (backup-app + minio)
+├── render.yaml                # One-click Render Blueprint deployment config
 ├── requirements.txt           # Python dependencies
 ├── src/
 │   ├── config.py              # Environment-driven configuration
